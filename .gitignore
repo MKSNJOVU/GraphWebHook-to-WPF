@@ -1,0 +1,17 @@
+# 1. VISUAL STUDIO JUNK FILES
+# Ignore build folders and local user settings
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# 2. AZURE FUNCTIONS SECRETS
+# Ignore the local settings, but KEEP the sample file!
+local.settings.json
+!local.settings.sample.json
+
+# 3. WPF APP SECRETS
+# Ignore the hidden environment file, but KEEP the sample file!
+.env
+!.env.sample

@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+  </Folder>
+  <Project Path="../GraphFunctions/GraphFunctions/GraphFunctions.csproj" />
+  <Project Path="../MailReader/MailReader/MailReader.csproj" />
+</Solution>
