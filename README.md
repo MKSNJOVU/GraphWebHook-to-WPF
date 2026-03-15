@@ -77,8 +77,8 @@ Watch the Magic: Within seconds, the WPF app will catch the WebSocket signal, do
 ***
 
 ### ⚠️ Known Quirks
-Kestrel Async Enforcement: This project uses purely asynchronous HttpResponseData and WriteAsync operations to bypass Kestrel's strict synchronous I/O bans in .NET 8.
+**Kestrel Async Enforcement:** This project uses purely asynchronous HttpResponseData and WriteAsync operations to bypass Kestrel's strict synchronous I/O bans in .NET 8.
 
-SignalR Output Binding: The backend explicitly returns a SignalRMessageAction[] to prevent premature object disposal by the ASP.NET Core pipeline.
+**SignalR Output Binding:** The backend explicitly returns a SignalRMessageAction[] to prevent premature object disposal by the ASP.NET Core pipeline.
 
 
