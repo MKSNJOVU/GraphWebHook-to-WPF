@@ -28,7 +28,7 @@
         </GroupBox>
 
         <Image Grid.Column="1"
-               gif:ImageBehavior.AnimatedSource="C:\Users\matta\source\repos\MailReader\MailReader\Images\shrek-go.gif"
+               gif:ImageBehavior.AnimatedSource="/Images/shrek-go.gif"
                Visibility="{Binding ShrekVisibility}"
                Stretch="Uniform"
                VerticalAlignment="Center"
