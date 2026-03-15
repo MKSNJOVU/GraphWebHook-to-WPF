@@ -18,7 +18,7 @@ When an email containing a `.json` attachment arrives in the monitored inbox, Mi
 
 ## 🚀 How to Run This Project Locally
 
-Because this project connects to real cloud infrastructure, the sensitive API keys and connection strings have been kept out of source control. To run this on your own machine, you will need to provide your own Azure and Microsoft Graph credentials using the provided template files.
+To run this on your own machine, you will need to provide your own Azure and Microsoft Graph credentials using the provided template files.
 
 ### Prerequisites
 1. **.NET 8 SDK** installed on your machine.
