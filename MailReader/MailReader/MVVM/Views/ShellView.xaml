@@ -7,31 +7,42 @@
         Width="800">
 
     <Grid Margin="15">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="6*" />
-            <ColumnDefinition Width="4*" />
-        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-        <GroupBox Header="Live JSON Feed"
-                  Grid.Column="0"
-                  Margin="0,0,10,0"
-                  FontSize="14">
-            <TextBox x:Name="JsonPreview"
-                     IsReadOnly="True"
-                     TextWrapping="Wrap"
-                     VerticalScrollBarVisibility="Auto"
-                     FontFamily="Consolas"
-                     Background="#1E1E1E"
-                     Foreground="#D4D4D4"
-                     BorderThickness="0"
-                     Padding="10" />
-        </GroupBox>
+        <StackPanel Grid.Row="0"
+                    HorizontalAlignment="Center">
+            <Image x:Name="ShrekImage"
+                   Visibility="{Binding ShrekVisibility}"
+                   Height="200"
+                   Width="200"
+                   Margin="0,0,0,10" />
+            <TextBlock x:Name="ConversationId"
+                       FontSize="16"
+                       FontWeight="Bold"
+                       Foreground="DarkGreen"
+                       Margin="0,0,0,10" />
+        </StackPanel>
 
-        <Image Grid.Column="1"
-               gif:ImageBehavior.AnimatedSource="/Images/shrek-go.gif"
-               Visibility="{Binding ShrekVisibility}"
-               Stretch="Uniform"
-               VerticalAlignment="Center"
-               HorizontalAlignment="Center" />
+        <TextBox x:Name="JsonPreviewWindow"
+                 Grid.Row="1"
+                 AcceptsReturn="True"
+                 VerticalScrollBarVisibility="Auto"
+                 Margin="0,0,0,15"
+                 IsReadOnly="True" />
+
+        <Button x:Name="ReplyToThread"
+                Grid.Row="2"
+                Content="Reply to Thread"
+                HorizontalAlignment="Right"
+                Width="150"
+                Padding="10,8"
+                Background="DarkGreen"
+                Foreground="White"
+                FontWeight="Bold"
+                Cursor="Hand" />
     </Grid>
 </Window>
