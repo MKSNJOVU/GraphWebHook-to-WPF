@@ -81,4 +81,10 @@ Watch the Magic: Within seconds, the WPF app will catch the WebSocket signal, do
 
 **SignalR Output Binding:** The backend explicitly returns a SignalRMessageAction[] to prevent premature object disposal by the ASP.NET Core pipeline.
 
+## License & Copyright
+© 2026 Matthew Segujja. All Rights Reserved.
+
+This source code and architecture are proprietary. No license is granted to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of this software without explicit prior written permission from the author.
+
+
 
