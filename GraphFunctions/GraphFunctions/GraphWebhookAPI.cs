@@ -3,102 +3,153 @@ using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graph;
 using Microsoft.Graph.Models;
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace WebhookProject
 {
+    #region WebhookOutput Class
     public class WebhookOutput
     {
-        // 1. The response back to Microsoft Graph
         public HttpResponseData HttpResponse { get; set; }
 
-        // 2. The WebSocket broadcast to your WPF app
         [SignalROutput(HubName = "serverless", ConnectionStringSetting = "AzureSignalRConnectionString")]
         public SignalRMessageAction[] SignalRMessages { get; set; }
     }
+    #endregion
 
+    #region SecurePayLoad Class
+    public class SecureWpfPayload
+    {
+        [Required]
+        [StringLength(20, MinimumLength = 2, ErrorMessage = "Command must be between 2 and 20 characters.")]
+        [JsonPropertyName("command")]
+        public string Command { get; set; }
+
+        [Required]
+        [Range(1, 5, ErrorMessage = "Severity level must be 1 through 5.")]
+        [JsonPropertyName("severity")]
+        public int Severity { get; set; }
+
+        [StringLength(100, ErrorMessage = "Details field exceeds maximum safe length.")]
+        [JsonPropertyName("details")]
+        public string Details { get; set; }
+    }
+    #endregion
+
+    #region GraphWebhookAPI Class
     public class GraphWebhookAPI
     {
         private readonly ILogger _logger;
         private readonly GraphServiceClient _graphClient;
-
-        // Hardcoded target inbox
         private readonly string MAILBOX = "MatthewSegujja@MySchoolProjectFunctions.onmicrosoft.com";
 
-        // FIX #1: A single constructor handling ALL Dependency Injection!
         public GraphWebhookAPI(GraphServiceClient graphClient, ILoggerFactory loggerFactory)
         {
             _graphClient = graphClient;
             _logger = loggerFactory.CreateLogger<GraphWebhookAPI>();
         }
 
-        // 2. THE NEGOTIATE ENDPOINT (For WPF to connect)
         [Function("negotiate")]
         public async Task<HttpResponseData> Negotiate(
               [HttpTrigger(AuthorizationLevel.Anonymous, "get", "post")] HttpRequestData req,
-              // FIX #2: HubName is now "serverless" to match the output binding!
               [SignalRConnectionInfoInput(HubName = "serverless", ConnectionStringSetting = "AzureSignalRConnectionString")] string connectionInfo)
         {
             var response = req.CreateResponse(HttpStatusCode.OK);
             response.Headers.Add("Content-Type", "application/json");
-
             await response.WriteStringAsync(connectionInfo);
-
             return response;
         }
 
         [Function("GraphWebhook")]
-        public async Task<WebhookOutput> Run(
-          [HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req)
+        public async Task<WebhookOutput> Run([HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req)
         {
             _logger.LogInformation("Webhook ping received!");
+
+            // OUTER TRY/CATCH: Protects the whole function from crashing
             try
             {
-                // --- 1. HANDLE GRAPH VALIDATION (The one-time setup ping) ---
+                // --- 1. HANDLE GRAPH VALIDATION PING ---
                 var validationToken = req.Query["validationToken"];
                 if (!string.IsNullOrEmpty(validationToken))
                 {
-                    var response = req.CreateResponse(System.Net.HttpStatusCode.OK);
+                    var response = req.CreateResponse(HttpStatusCode.OK);
                     response.Headers.Add("Content-Type", "text/plain");
                     response.WriteString(validationToken);
                     return new WebhookOutput { HttpResponse = response };
                 }
 
-                // --- 2. EXTRACT THE MESSAGE ID FROM THE WEBHOOK ---
+                // --- 2. EXTRACT MESSAGE ID ---
                 string requestBody = await new StreamReader(req.Body).ReadToEndAsync();
                 var webhookData = JsonNode.Parse(requestBody);
                 string messageId = webhookData["value"]?[0]?["resourceData"]?["id"]?.ToString();
 
                 if (string.IsNullOrEmpty(messageId))
                 {
-                    _logger.LogWarning("No Message ID found in webhook payload.");
-                    return new WebhookOutput { HttpResponse = req.CreateResponse(System.Net.HttpStatusCode.BadRequest) };
+                    _logger.LogWarning("No Message ID found.");
+                    return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.BadRequest) };
                 }
 
-                // --- 3. THE FETCH: GET THE EMAIL & ATTACHMENTS FROM GRAPH ---
-                // Fetch the email to get the ConversationId
+                // --- 3. FETCH EMAIL & ATTACHMENTS ---
                 var message = await _graphClient.Users[MAILBOX].Messages[messageId].GetAsync();
-
-                // Fetch the attachments
                 var attachments = await _graphClient.Users[MAILBOX].Messages[messageId].Attachments.GetAsync();
 
-                // --- 4. FIND AND DECODE THE .JSON ATTACHMENT ---
-                string extractedJsonContent = "{}"; // Default empty json
-
-                // Look for the first file attachment that ends in .json
+                // --- 4. FIND THE JSON ATTACHMENT ---
                 var jsonAttachment = attachments?.Value?.OfType<FileAttachment>()
                     .FirstOrDefault(a => a.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
 
-                if (jsonAttachment != null && jsonAttachment.ContentBytes != null)
+                // THE EARLY EXIT: If there's no JSON, just acknowledge Graph and stop.
+                if (jsonAttachment == null || jsonAttachment.ContentBytes == null)
                 {
-                    // Graph sends files as Base64 encoded bytes. We have to decode it!
-                    extractedJsonContent = Encoding.UTF8.GetString(jsonAttachment.ContentBytes);
+                    _logger.LogInformation("Normal email received. No JSON attachment found.");
+                    return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.Accepted) };
                 }
 
-                // --- 5. BUILD THE MASTER PAYLOAD FOR WPF ---
+                // Decode the attachment
+                string extractedJsonContent = Encoding.UTF8.GetString(jsonAttachment.ContentBytes);
+
+                // --- 5. THE OWASP SHIELD (Schema Validation) ---
+                var strictOptions = new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true,
+                    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+                };
+
+                // INNER TRY/CATCH: Only for testing the security of the JSON payload
+                try
+                {
+                    var validatedPayload = JsonSerializer.Deserialize<SecureWpfPayload>(extractedJsonContent, strictOptions);
+                    var validationResults = new List<ValidationResult>();
+                    bool isValid = Validator.TryValidateObject(validatedPayload, new ValidationContext(validatedPayload), validationResults, true);
+
+                    if (!isValid)
+                    {
+                        string errors = string.Join(", ", validationResults.Select(v => v.ErrorMessage));
+                        _logger.LogWarning($"MALICIOUS PAYLOAD REJECTED: {errors}");
+
+                        // Destroy the attachment!
+                        await StripMaliciousAttachmentAsync(messageId, jsonAttachment.Id);
+
+                        // Return Accepted so Graph stops bothering us, but DO NOT send data to WPF.
+                        return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.Accepted) };
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogWarning($"SCHEMA MISMATCH REJECTED (Injection Attempt): {ex.Message}");
+
+                    // Destroy the attachment!
+                    await StripMaliciousAttachmentAsync(messageId, jsonAttachment.Id);
+
+                    return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.Accepted) };
+                }
+
+                // --- 6. SAFE TO BROADCAST ---
+                // If we reach this line, the JSON is 100% safe!
                 var wpfPayload = new
                 {
                     MessageId = message.Id,
@@ -107,52 +158,41 @@ namespace WebhookProject
                     AttachedData = JsonDocument.Parse(extractedJsonContent)
                 };
 
-                // --- 6. BROADCAST TO SIGNALR & ACKNOWLEDGE TO GRAPH ---
-                var successResponse = req.CreateResponse(System.Net.HttpStatusCode.Accepted);
-
                 return new WebhookOutput
                 {
-                    HttpResponse = successResponse,
+                    HttpResponse = req.CreateResponse(HttpStatusCode.Accepted),
                     SignalRMessages = new[]
                     {
-                    new SignalRMessageAction("newAlert") // Changed this to "newAlert" to match your WPF code!
-                    {
-                        Arguments = new[] { JsonSerializer.Serialize(wpfPayload) }
+                        new SignalRMessageAction("newAlert")
+                        {
+                            Arguments = new[] { JsonSerializer.Serialize(wpfPayload) }
+                        }
                     }
-                }
                 };
             }
             catch (Exception ex)
             {
-                // THIS IS THE LIFESAVER! It will print the exact reason it crashed to your Azure Logs.
                 _logger.LogError($"CRITICAL CRASH: {ex.Message}");
                 _logger.LogError($"STACK TRACE: {ex.StackTrace}");
-
-                return new WebhookOutput { HttpResponse = req.CreateResponse(System.Net.HttpStatusCode.InternalServerError) };
+                return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.InternalServerError) };
             }
         }
+
         [Function("SendReply")]
-        public async Task<HttpResponseData> SendReply(
-    [HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req)
+        public async Task<HttpResponseData> SendReply([HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req)
         {
             try
             {
-                // 1. Read the Message ID sent by the WPF app
                 string requestBody = await new StreamReader(req.Body).ReadToEndAsync();
                 var data = JsonSerializer.Deserialize<JsonElement>(requestBody);
                 string messageId = data.GetProperty("messageId").GetString();
 
-                // 2. Build the reply
                 var requestBodyGraph = new Microsoft.Graph.Users.Item.Messages.Item.Reply.ReplyPostRequestBody
                 {
-                    Comment = "System Alert: Your payload was processed and Shrek is dancing!"
+                    Comment = "System Alert: Your payload was processed securely and Shrek is dancing!"
                 };
 
-                // 3. Send the reply using the authenticated _graphClient
-                await _graphClient.Users[MAILBOX].Messages[messageId]
-                    .Reply
-                    .PostAsync(requestBodyGraph);
-
+                await _graphClient.Users[MAILBOX].Messages[messageId].Reply.PostAsync(requestBodyGraph);
                 return req.CreateResponse(HttpStatusCode.OK);
             }
             catch (Exception ex)
@@ -161,5 +201,24 @@ namespace WebhookProject
                 return req.CreateResponse(HttpStatusCode.InternalServerError);
             }
         }
+
+        // --- THE SHREDDER: Helper method to delete bad files ---
+        private async Task StripMaliciousAttachmentAsync(string messageId, string attachmentId)
+        {
+            try
+            {
+                await _graphClient.Users[MAILBOX]
+                    .Messages[messageId]
+                    .Attachments[attachmentId]
+                    .DeleteAsync();
+
+                _logger.LogInformation($"Successfully stripped malicious attachment {attachmentId} from the server.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to strip attachment. Manual intervention required: {ex.Message}");
+            }
+        }
     }
+    #endregion
 }

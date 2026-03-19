@@ -13,6 +13,7 @@ namespace MailReader.MVVM.ViewModels
         private HubConnection _connection;
         private string _jsonPreviewWindow;
         private Visibility _shrekVisibility = Visibility.Collapsed;
+        private Visibility _gandalfVisibility = Visibility.Collapsed;
         private string _conversationId;
 
         // 1. The IDs
@@ -31,13 +32,19 @@ namespace MailReader.MVVM.ViewModels
             set { _jsonPreviewWindow = value; NotifyOfPropertyChange(() => JsonPreviewWindow); }
         }
 
-        // 3. Shrek's Visibility
+        // 3. Shrek and Gandalf's Visibility
         public Visibility ShrekVisibility
         {
             get => _shrekVisibility;
             set { _shrekVisibility = value; NotifyOfPropertyChange(() => ShrekVisibility); }
         }
 
+        public Visibility GandalfVisibility
+        {
+            get => _gandalfVisibility;
+            set { _gandalfVisibility = value; NotifyOfPropertyChange(() => GandalfVisibility); }
+
+        }
         protected override async Task OnActivateAsync(CancellationToken cancellationToken)
         {
             await SetupSignalRAsync();
@@ -80,6 +87,7 @@ namespace MailReader.MVVM.ViewModels
                 catch (Exception ex)
                 {
                     JsonPreviewWindow = $"[{DateTime.Now:HH:mm:ss}] Error parsing cloud payload: {ex.Message}";
+                    await TriggerGandalfWarningAsync();
                 }
             });
 
@@ -91,6 +99,8 @@ namespace MailReader.MVVM.ViewModels
             catch (Exception ex)
             {
                 JsonPreviewWindow = $"Connection failed: {ex.Message}\n";
+                await TriggerGandalfWarningAsync();
+
             }
         }
 
@@ -99,6 +109,12 @@ namespace MailReader.MVVM.ViewModels
             ShrekVisibility = Visibility.Visible;
             await Task.Delay(5000); // Party for 5 seconds
             ShrekVisibility = Visibility.Collapsed;
+        }
+        private async Task TriggerGandalfWarningAsync()
+        {
+            GandalfVisibility = Visibility.Visible;
+            await Task.Delay(5000); // Party for 5 seconds
+            GandalfVisibility = Visibility.Collapsed;
         }
 
         // This is perfectly tied to your "ReplyToThread" button in XAML!

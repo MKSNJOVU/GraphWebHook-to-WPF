@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="Images\Gandalf no.gif" />
     <None Remove="Images\shrek-go.gif" />
   </ItemGroup>
 
@@ -20,6 +21,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="Images\Gandalf no.gif">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </Resource>
     <Resource Include="Images\shrek-go.gif">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
