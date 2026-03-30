@@ -135,7 +135,17 @@ namespace WebhookProject
                         await StripMaliciousAttachmentAsync(messageId, jsonAttachment.Id);
 
                         // Return Accepted so Graph stops bothering us, but DO NOT send data to WPF.
-                        return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.Accepted) };
+                        return new WebhookOutput
+                        {
+                            HttpResponse = req.CreateResponse(HttpStatusCode.Accepted),
+                            SignalRMessages = new[]
+                            {
+                                new SignalRMessageAction("securityAlert")
+                                {
+                                    Arguments = new [] {$"Attack blocked! Reason: {errors}"}
+                                }
+                            }
+                        };
                     }
                 }
                 catch (JsonException ex)
@@ -145,7 +155,17 @@ namespace WebhookProject
                     // Destroy the attachment!
                     await StripMaliciousAttachmentAsync(messageId, jsonAttachment.Id);
 
-                    return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.Accepted) };
+                    return new WebhookOutput
+                    {
+                        HttpResponse = req.CreateResponse(HttpStatusCode.Accepted),
+                        SignalRMessages = new[]
+                        {
+                            new SignalRMessageAction("securityAlert") // Different channel name!
+                            {
+                                Arguments = new[] { $"Mass Assignment Blocked! Invalid JSON schema." }
+                            }
+                        }
+                    };
                 }
 
                 // --- 6. SAFE TO BROADCAST ---

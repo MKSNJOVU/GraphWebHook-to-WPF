@@ -91,6 +91,16 @@ namespace MailReader.MVVM.ViewModels
                 }
             });
 
+
+            // This handles malicious attacks stopped by the Azure Function!
+            _connection.On<string>("securityAlert", async (warningMessage) =>
+            {
+                // Update the UI textbox with the warning from the cloud
+                JsonPreviewWindow = $"[{DateTime.Now:HH:mm:ss}] \nSECURITY INTERCEPT:\n{warningMessage}";
+
+                // Trigger Gandalf!
+                await TriggerGandalfWarningAsync();
+            });
             try
             {
                 await _connection.StartAsync();
