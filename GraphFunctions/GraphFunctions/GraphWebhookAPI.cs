@@ -38,6 +38,10 @@ namespace WebhookProject
         [StringLength(100, ErrorMessage = "Details field exceeds maximum safe length.")]
         [JsonPropertyName("details")]
         public string Details { get; set; }
+
+        public string TargetMailbox { get; set; }
+
+        public object AttachedData { get; set; }
     }
     #endregion
 
@@ -46,7 +50,7 @@ namespace WebhookProject
     {
         private readonly ILogger _logger;
         private readonly GraphServiceClient _graphClient;
-        private readonly string MAILBOX = "MatthewSegujja@MySchoolProjectFunctions.onmicrosoft.com";
+        private readonly string MAILBOX = Environment.GetEnvironmentVariable("Mailbox");
 
         public GraphWebhookAPI(GraphServiceClient graphClient, ILoggerFactory loggerFactory)
         {
@@ -56,7 +60,7 @@ namespace WebhookProject
 
         [Function("negotiate")]
         public async Task<HttpResponseData> Negotiate(
-              [HttpTrigger(AuthorizationLevel.Anonymous, "get", "post")] HttpRequestData req,
+              [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "negotiate")] HttpRequestData req,
               [SignalRConnectionInfoInput(HubName = "serverless", ConnectionStringSetting = "AzureSignalRConnectionString")] string connectionInfo)
         {
             var response = req.CreateResponse(HttpStatusCode.OK);
@@ -85,8 +89,16 @@ namespace WebhookProject
 
                 // --- 2. EXTRACT MESSAGE ID ---
                 string requestBody = await new StreamReader(req.Body).ReadToEndAsync();
+                var graphNotification = JsonDocument.Parse(requestBody);
                 var webhookData = JsonNode.Parse(requestBody);
                 string messageId = webhookData["value"]?[0]?["resourceData"]?["id"]?.ToString();
+
+                var resourceString = graphNotification.RootElement
+                      .GetProperty("value")[0]
+                      .GetProperty("resource")
+                      .GetString();
+
+                string extractedId = resourceString.Split('/')[1];
 
                 if (string.IsNullOrEmpty(messageId))
                 {
@@ -95,15 +107,19 @@ namespace WebhookProject
                 }
 
                 // --- 3. FETCH EMAIL & ATTACHMENTS ---
-                var message = await _graphClient.Users[MAILBOX].Messages[messageId].GetAsync();
-                var attachments = await _graphClient.Users[MAILBOX].Messages[messageId].Attachments.GetAsync();
+                var message = await _graphClient.Users[extractedId].Messages[messageId].GetAsync();
+                var attachments = await _graphClient.Users[extractedId].Messages[messageId].Attachments.GetAsync();
+
+                // 2. Query Azure Active Directory for the readable email address
+                var userProfile = await _graphClient.Users[extractedId].GetAsync();
+                string readableEmail = userProfile.Mail ?? userProfile.UserPrincipalName;
 
                 // --- 4. FIND THE JSON ATTACHMENT ---
                 var jsonAttachment = attachments?.Value?.OfType<FileAttachment>()
                     .FirstOrDefault(a => a.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
 
                 // THE EARLY EXIT: If there's no JSON, just acknowledge Graph and stop.
-                if (jsonAttachment == null || jsonAttachment.ContentBytes == null)
+                if (jsonAttachment is null || jsonAttachment.ContentBytes is null)
                 {
                     _logger.LogInformation("Normal email received. No JSON attachment found.");
                     return new WebhookOutput { HttpResponse = req.CreateResponse(HttpStatusCode.Accepted) };
@@ -155,8 +171,10 @@ namespace WebhookProject
                     MessageId = message.Id,
                     ConversationId = message.ConversationId,
                     Subject = message.Subject,
+                    TargetMailbox = readableEmail,
                     AttachedData = JsonDocument.Parse(extractedJsonContent)
                 };
+
 
                 return new WebhookOutput
                 {

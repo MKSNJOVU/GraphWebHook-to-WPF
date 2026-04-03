@@ -45,6 +45,14 @@ namespace MailReader.MVVM.ViewModels
             set { _gandalfVisibility = value; NotifyOfPropertyChange(() => GandalfVisibility); }
 
         }
+
+        // 4. The target Mailbox sending the alert
+        private string _targetMailboxDisplay;
+        public string TargetMailboxDisplay
+        {
+            get => _targetMailboxDisplay;
+            set { _targetMailboxDisplay = value; NotifyOfPropertyChange(() => TargetMailboxDisplay); }
+        }
         protected override async Task OnActivateAsync(CancellationToken cancellationToken)
         {
             await SetupSignalRAsync();
@@ -71,17 +79,20 @@ namespace MailReader.MVVM.ViewModels
                     // 1. Save the Message ID so the Reply button works
                     MessageId = data["MessageId"]?.ToString();
 
-                    // 2. Set the Conversation ID so it appears under Shrek
+                    // 2. Set the Conversation ID so it appears
                     ConversationId = $"Thread ID: {data["ConversationId"]?.ToString()}";
 
-                    // 3. Extract the attached .json file and format it neatly for the window
+                    // 3. Set the target mailbox
+                    TargetMailboxDisplay = $"🚨 ALERT SOURCE: {data["TargetMailbox"]?.ToString()}";
+
+                    // 4. Extract the attached .json file and format it neatly for the window
                     var attachedData = data["AttachedData"];
                     JsonPreviewWindow = JsonSerializer.Serialize(attachedData, new JsonSerializerOptions
                     {
                         WriteIndented = true
                     });
 
-                    // 4. Trigger the Shrek animation!
+                    // 5. Trigger the Shrek animation!
                     await TriggerShrekCelebrationAsync();
                 }
                 catch (Exception ex)

@@ -6,6 +6,7 @@
     "AzureSignalRConnectionString": "PASTE_YOUR_SIGNALR_STRING_HERE",
     "GraphTenantId": "PASTE_YOUR_TENANT_ID_HERE",
     "GraphClientId": "PASTE_YOUR_CLIENT_ID_HERE",
-    "GraphClientSecret": "PASTE_YOUR_SECRET_HERE"
+    "GraphClientSecret": "PASTE_YOUR_SECRET_HERE",
+    "Mailbox":  "PASTE_YOUR_EMAIL_ADDRESS_HERE"
   }
 }

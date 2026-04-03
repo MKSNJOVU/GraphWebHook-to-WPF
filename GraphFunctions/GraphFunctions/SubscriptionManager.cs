@@ -16,7 +16,7 @@ namespace WebhookProject
         string TENANT_ID = Environment.GetEnvironmentVariable("GraphTenantId");
         string CLIENT_ID = Environment.GetEnvironmentVariable("GraphClientId");
         string CLIENT_SECRET = Environment.GetEnvironmentVariable("GraphClientSecret");
-        string MAILBOX = "MatthewSegujja@MySchoolProjectFunctions.onmicrosoft.com";
+        string MAILBOX = Environment.GetEnvironmentVariable("Mailbox");
         string GRAPH_WEBHOOK = Environment.GetEnvironmentVariable("GraphWebHookURL");
 
 
