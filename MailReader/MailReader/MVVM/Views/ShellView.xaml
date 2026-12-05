@@ -1,10 +1,27 @@
 ﻿<Window x:Class="MailReader.MVVM.Views.ShellView"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:gif="http://wpfanimatedgif.codeplex.com"
-        Title="Security Group Monitor"
+        xmlns:vm="clr-namespace:MailReader.MVVM.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:ShellViewModel, IsDesignTimeCreatable=False}"
         Height="720"
-        Width="1080">
+        Width="1080"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style x:Key="HeaderText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="DarkGreen" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+    </Window.Resources>
 
     <Grid Margin="15">
         <Grid.RowDefinitions>
@@ -15,47 +32,49 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0"
-                    HorizontalAlignment="Center">
-            <TextBlock x:Name="ConversationId"
-                       FontSize="16"
-                       FontWeight="Bold"
-                       Foreground="DarkGreen"
-                       Margin="0,0,0,10" />
-        </StackPanel>
-        
-        <StackPanel Grid.Row="1"
-                    HorizontalAlignment="Center">
-            <TextBlock x:Name="TargetMailboxDisplay"
-                       Text="{Binding TargetMailboxDisplay}"
-                       FontSize="16"
-                       FontWeight="Bold"
-                       Foreground="DarkGreen"
-                       Margin="0,0,0,10" />
-        </StackPanel>
-        <TextBox x:Name="JsonPreviewWindow"
-                 Grid.Row="2"
+        <TextBlock Grid.Row="0"
+                   Style="{StaticResource HeaderText}"
+                   Text="{Binding ConversationId}" />
+
+        <TextBlock Grid.Row="1"
+                   Style="{StaticResource HeaderText}"
+                   Text="{Binding TargetMailboxDisplay}" />
+
+        <TextBox Grid.Row="2"
+                 Text="{Binding JsonPreviewWindow, Mode=OneWay}"
+                 IsReadOnly="True"
                  AcceptsReturn="True"
+                 TextWrapping="NoWrap"
+                 FontFamily="Consolas"
                  VerticalScrollBarVisibility="Auto"
-                 Margin="0,0,0,15"
-                 IsReadOnly="True" />
+                 HorizontalScrollBarVisibility="Auto"
+                 Margin="0,0,0,15" />
 
         <Grid Grid.Row="3"
               HorizontalAlignment="Center">
-            <Image x:Name="ShrekImage"
-                   Visibility="{Binding ShrekVisibility}"
+            <Image Visibility="{Binding IsShrekVisible, Converter={StaticResource BoolToVisibility}}"
                    Height="200"
                    Width="200"
                    gif:ImageBehavior.AnimatedSource="/Images/shrek-go.gif"
                    Margin="0,0,0,10" />
 
-            <Image x:Name="GandalfImage"
-                   Visibility="{Binding GandalfVisibility}"
+            <Image Visibility="{Binding IsGandalfVisible, Converter={StaticResource BoolToVisibility}}"
                    Height="200"
                    Width="200"
-                   gif:ImageBehavior.AnimatedSource="/Images/Gandalf no.gif"
+                   gif:ImageBehavior.AnimatedSource="/Images/gandalf-no.gif"
                    Margin="0,0,0,10" />
         </Grid>
 
+        <DockPanel Grid.Row="4" LastChildFill="True">
+            <!-- Caliburn.Micro binds this button to ShellViewModel.ReplyToThread / CanReplyToThread by name. -->
+            <Button x:Name="ReplyToThread"
+                    DockPanel.Dock="Right"
+                    Content="Reply to thread"
+                    Padding="16,6" />
+
+            <TextBlock Text="{Binding StatusMessage}"
+                       VerticalAlignment="Center"
+                       Foreground="Gray" />
+        </DockPanel>
     </Grid>
 </Window>

@@ -1,55 +1,69 @@
-﻿using Caliburn.Micro;
+﻿using System.Windows;
+using System.Windows.Threading;
+using Caliburn.Micro;
+using MailReader.Configuration;
 using MailReader.MVVM.ViewModels;
-using System.Windows;
+using MailReader.Services;
 
-namespace MailReader
+namespace MailReader;
+
+public sealed class Bootstrapper : BootstrapperBase
 {
-    public class Bootstrapper : BootstrapperBase
+    private readonly SimpleContainer _container = new();
+    private MailFunctionClient? _functionClient;
+
+    public Bootstrapper()
     {
-        // 1. Create the Dependency Injection container
-        private SimpleContainer _container = new();
-
-        public Bootstrapper()
-        {
-            Initialize();
-        }
-
-        // 2. Configure the container
-        protected override void Configure()
-        {
-            _container.Instance(_container);
-
-            // Register standard Caliburn Micro services
-            _container.Singleton<IWindowManager, WindowManager>();
-            _container.Singleton<IEventAggregator, EventAggregator>();
-
-            // REGISTER YOUR VIEWMODEL HERE!
-            _container.PerRequest<ShellViewModel>();
-        }
-
-        // 3. The launch command
-        protected override async void OnStartup(object sender, StartupEventArgs e)
-        {
-            // Add this tripwire!
-            //MessageBox.Show("Bootstrapper is firing!");
-            // If you get an error here, change it to DisplayRootViewFor<ShellViewModel>() for older Caliburn versions
-            await DisplayRootViewForAsync<ShellViewModel>();
-        }
-
-        // 4. These three overrides just tell Caliburn how to use our _container
-        protected override object GetInstance(Type service, string key)
-        {
-            return _container.GetInstance(service, key);
-        }
-
-        protected override IEnumerable<object> GetAllInstances(Type service)
-        {
-            return _container.GetAllInstances(service);
-        }
-
-        protected override void BuildUp(object instance)
-        {
-            _container.BuildUp(instance);
-        }
+        Initialize();
     }
+
+    protected override void Configure()
+    {
+        _container.Instance(_container);
+
+        _container.Singleton<IWindowManager, WindowManager>();
+        _container.Singleton<IEventAggregator, EventAggregator>();
+
+        _container.PerRequest<ShellViewModel>();
+    }
+
+    // async void is required by the Caliburn.Micro override; failures surface via OnUnhandledException.
+    protected override async void OnStartup(object sender, StartupEventArgs e)
+    {
+        AppSettings settings;
+        try
+        {
+            settings = AppSettings.Load();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(ex.Message, "MailReader – configuration error", MessageBoxButton.OK, MessageBoxImage.Error);
+            Application.Shutdown(1);
+            return;
+        }
+
+        _functionClient = new MailFunctionClient(settings);
+        _container.Instance(settings);
+        _container.Instance<IMailFunctionClient>(_functionClient);
+
+        await DisplayRootViewForAsync<ShellViewModel>();
+    }
+
+    protected override void OnExit(object sender, EventArgs e)
+    {
+        _functionClient?.Dispose();
+        base.OnExit(sender, e);
+    }
+
+    protected override void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        MessageBox.Show(e.Exception.Message, "MailReader – unexpected error", MessageBoxButton.OK, MessageBoxImage.Error);
+        e.Handled = true;
+    }
+
+    protected override object GetInstance(Type service, string key) => _container.GetInstance(service, key);
+
+    protected override IEnumerable<object> GetAllInstances(Type service) => _container.GetAllInstances(service);
+
+    protected override void BuildUp(object instance) => _container.BuildUp(instance);
 }

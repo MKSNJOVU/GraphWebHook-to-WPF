@@ -15,3 +15,7 @@ local.settings.json
 # Ignore the hidden environment file, but KEEP the sample file!
 .env
 !.env.sample
+# 4. IDE STATE
+# JetBrains Rider / IntelliJ (machine-specific: VCS mappings, run configs, workspace)
+.idea/
+*.DotSettings.user

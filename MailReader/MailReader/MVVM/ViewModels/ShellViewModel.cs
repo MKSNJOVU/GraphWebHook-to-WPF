@@ -1,175 +1,244 @@
-﻿using Caliburn.Micro;
-using DotNetEnv;
-using Microsoft.AspNetCore.SignalR.Client;
 using System.Net.Http;
-using System.Text.Json;
-using System.Text.Json.Nodes;
-using System.Windows;
+﻿using System.Text.Json;
+using Caliburn.Micro;
+using MailReader.MVVM.Models;
+using MailReader.Services;
+using Microsoft.AspNetCore.SignalR.Client;
 
-namespace MailReader.MVVM.ViewModels
+namespace MailReader.MVVM.ViewModels;
+
+public sealed class ShellViewModel : Screen
 {
-    public class ShellViewModel : Screen
+    private const string NewAlertChannel = "newAlert";
+    private const string SecurityAlertChannel = "securityAlert";
+    private static readonly TimeSpan AnimationDuration = TimeSpan.FromSeconds(5);
+
+    private static readonly JsonSerializerOptions PayloadOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions PreviewOptions = new() { WriteIndented = true };
+
+    private readonly IMailFunctionClient _functionClient;
+
+    private HubConnection? _connection;
+    private CancellationTokenSource? _animationCts;
+
+    private string? _messageId;
+    private string _conversationId = string.Empty;
+    private string _targetMailboxDisplay = string.Empty;
+    private string _jsonPreviewWindow = string.Empty;
+    private string _statusMessage = "Disconnected";
+    private bool _isShrekVisible;
+    private bool _isGandalfVisible;
+    private bool _isReplying;
+
+    public ShellViewModel(IMailFunctionClient functionClient)
     {
-        private HubConnection _connection;
-        private string _jsonPreviewWindow;
-        private Visibility _shrekVisibility = Visibility.Collapsed;
-        private Visibility _gandalfVisibility = Visibility.Collapsed;
-        private string _conversationId;
+        _functionClient = functionClient;
+        DisplayName = "Security Group Monitor";
+    }
 
-        // 1. The IDs
-        public string MessageId { get; set; } // Hidden, used only for the Reply backend
-
-        public string ConversationId // Displayed under Shrek!
+    /// <summary>Graph message id of the latest alert; used by <see cref="ReplyToThread"/>.</summary>
+    public string? MessageId
+    {
+        get => _messageId;
+        private set
         {
-            get => _conversationId;
-            set { _conversationId = value; NotifyOfPropertyChange(() => ConversationId); }
-        }
-
-        // 2. The JSON Window
-        public string JsonPreviewWindow
-        {
-            get => _jsonPreviewWindow;
-            set { _jsonPreviewWindow = value; NotifyOfPropertyChange(() => JsonPreviewWindow); }
-        }
-
-        // 3. Shrek and Gandalf's Visibility
-        public Visibility ShrekVisibility
-        {
-            get => _shrekVisibility;
-            set { _shrekVisibility = value; NotifyOfPropertyChange(() => ShrekVisibility); }
-        }
-
-        public Visibility GandalfVisibility
-        {
-            get => _gandalfVisibility;
-            set { _gandalfVisibility = value; NotifyOfPropertyChange(() => GandalfVisibility); }
-
-        }
-
-        // 4. The target Mailbox sending the alert
-        private string _targetMailboxDisplay;
-        public string TargetMailboxDisplay
-        {
-            get => _targetMailboxDisplay;
-            set { _targetMailboxDisplay = value; NotifyOfPropertyChange(() => TargetMailboxDisplay); }
-        }
-        protected override async Task OnActivateAsync(CancellationToken cancellationToken)
-        {
-            await SetupSignalRAsync();
-            await base.OnActivateAsync(cancellationToken);
-        }
-
-        private async Task SetupSignalRAsync()
-        {
-            Env.Load();
-            string FUNCTION_BASE_URL = Environment.GetEnvironmentVariable("FUNCTION_BASE_URL");
-
-            _connection = new HubConnectionBuilder()
-                .WithUrl(FUNCTION_BASE_URL)
-                .WithAutomaticReconnect()
-                .Build();
-
-            // This is the ONE place we handle incoming data!
-            _connection.On<string>("newAlert", async (customPayload) =>
+            if (Set(ref _messageId, value))
             {
-                try
-                {
-                    var data = JsonNode.Parse(customPayload);
-
-                    // 1. Save the Message ID so the Reply button works
-                    MessageId = data["MessageId"]?.ToString();
-
-                    // 2. Set the Conversation ID so it appears
-                    ConversationId = $"Thread ID: {data["ConversationId"]?.ToString()}";
-
-                    // 3. Set the target mailbox
-                    TargetMailboxDisplay = $"🚨 ALERT SOURCE: {data["TargetMailbox"]?.ToString()}";
-
-                    // 4. Extract the attached .json file and format it neatly for the window
-                    var attachedData = data["AttachedData"];
-                    JsonPreviewWindow = JsonSerializer.Serialize(attachedData, new JsonSerializerOptions
-                    {
-                        WriteIndented = true
-                    });
-
-                    // 5. Trigger the Shrek animation!
-                    await TriggerShrekCelebrationAsync();
-                }
-                catch (Exception ex)
-                {
-                    JsonPreviewWindow = $"[{DateTime.Now:HH:mm:ss}] Error parsing cloud payload: {ex.Message}";
-                    await TriggerGandalfWarningAsync();
-                }
-            });
-
-
-            // This handles malicious attacks stopped by the Azure Function!
-            _connection.On<string>("securityAlert", async (warningMessage) =>
-            {
-                // Update the UI textbox with the warning from the cloud
-                JsonPreviewWindow = $"[{DateTime.Now:HH:mm:ss}] \nSECURITY INTERCEPT:\n{warningMessage}";
-
-                // Trigger Gandalf!
-                await TriggerGandalfWarningAsync();
-            });
-            try
-            {
-                await _connection.StartAsync();
-                JsonPreviewWindow = "Connected to cloud. Waiting for webhooks...\n";
+                NotifyOfPropertyChange(nameof(CanReplyToThread));
             }
-            catch (Exception ex)
-            {
-                JsonPreviewWindow = $"Connection failed: {ex.Message}\n";
-                await TriggerGandalfWarningAsync();
+        }
+    }
 
+    public string ConversationId
+    {
+        get => _conversationId;
+        private set => Set(ref _conversationId, value);
+    }
+
+    public string TargetMailboxDisplay
+    {
+        get => _targetMailboxDisplay;
+        private set => Set(ref _targetMailboxDisplay, value);
+    }
+
+    public string JsonPreviewWindow
+    {
+        get => _jsonPreviewWindow;
+        private set => Set(ref _jsonPreviewWindow, value);
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        private set => Set(ref _statusMessage, value);
+    }
+
+    public bool IsShrekVisible
+    {
+        get => _isShrekVisible;
+        private set => Set(ref _isShrekVisible, value);
+    }
+
+    public bool IsGandalfVisible
+    {
+        get => _isGandalfVisible;
+        private set => Set(ref _isGandalfVisible, value);
+    }
+
+    public bool CanReplyToThread => !string.IsNullOrEmpty(MessageId) && !_isReplying;
+
+    protected override async Task OnInitializedAsync(CancellationToken cancellationToken)
+    {
+        await base.OnInitializedAsync(cancellationToken);
+        await ConnectAsync(cancellationToken);
+    }
+
+    protected override async Task OnDeactivateAsync(bool close, CancellationToken cancellationToken)
+    {
+        if (close)
+        {
+            _animationCts?.Cancel();
+            _animationCts?.Dispose();
+
+            if (_connection is not null)
+            {
+                await _connection.DisposeAsync();
+                _connection = null;
             }
         }
 
-        private async Task TriggerShrekCelebrationAsync()
+        await base.OnDeactivateAsync(close, cancellationToken);
+    }
+
+    /// <summary>Bound by Caliburn.Micro convention to the button named <c>ReplyToThread</c>.</summary>
+    public async Task ReplyToThread()
+    {
+        if (string.IsNullOrEmpty(MessageId))
         {
-            ShrekVisibility = Visibility.Visible;
-            await Task.Delay(5000); // Party for 5 seconds
-            ShrekVisibility = Visibility.Collapsed;
-        }
-        private async Task TriggerGandalfWarningAsync()
-        {
-            GandalfVisibility = Visibility.Visible;
-            await Task.Delay(5000); // Party for 5 seconds
-            GandalfVisibility = Visibility.Collapsed;
+            return;
         }
 
-        // This is perfectly tied to your "ReplyToThread" button in XAML!
-        public async Task ReplyToThread()
+        SetReplying(true);
+        try
         {
-            if (string.IsNullOrEmpty(MessageId))
-            {
-                MessageBox.Show("No message to reply to yet!");
-                return;
-            }
-
-            try
-            {
-                using var client = new HttpClient();
-                string functionBaseUrl = Environment.GetEnvironmentVariable("FUNCTION_BASE_URL").TrimEnd('/');
-                string replyUrl = $"{functionBaseUrl}/SendReply";
-
-                var content = new StringContent($"{{\"messageId\":\"{MessageId}\"}}", System.Text.Encoding.UTF8, "application/json");
-
-                var response = await client.PostAsync(replyUrl, content);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    MessageBox.Show("Reply command sent successfully to the cloud!");
-                }
-                else
-                {
-                    MessageBox.Show($"Cloud rejected the reply. Status: {response.StatusCode}");
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Failed to reply: {ex.Message}");
-            }
+            await _functionClient.SendReplyAsync(MessageId);
+            StatusMessage = $"[{DateTime.Now:HH:mm:ss}] Reply sent.";
         }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            StatusMessage = $"[{DateTime.Now:HH:mm:ss}] Reply failed: {ex.Message}";
+            await PlayAnimationAsync(showShrek: false);
+        }
+        finally
+        {
+            SetReplying(false);
+        }
+    }
+
+    private async Task ConnectAsync(CancellationToken cancellationToken)
+    {
+        _connection = new HubConnectionBuilder()
+            .WithUrl(_functionClient.HubUrl)
+            .WithAutomaticReconnect()
+            .Build();
+
+        _connection.On<string>(NewAlertChannel, OnNewAlertAsync);
+        _connection.On<string>(SecurityAlertChannel, OnSecurityAlertAsync);
+
+        _connection.Reconnecting += _ =>
+        {
+            StatusMessage = "Connection lost. Reconnecting…";
+            return Task.CompletedTask;
+        };
+        _connection.Reconnected += _ =>
+        {
+            StatusMessage = "Reconnected. Waiting for webhooks…";
+            return Task.CompletedTask;
+        };
+        _connection.Closed += ex =>
+        {
+            StatusMessage = ex is null ? "Disconnected" : $"Disconnected: {ex.Message}";
+            return Task.CompletedTask;
+        };
+
+        try
+        {
+            StatusMessage = "Connecting…";
+            await _connection.StartAsync(cancellationToken);
+            StatusMessage = "Connected. Waiting for webhooks…";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            StatusMessage = $"Connection failed: {ex.Message}";
+            await PlayAnimationAsync(showShrek: false);
+        }
+    }
+
+    private async Task OnNewAlertAsync(string rawPayload)
+    {
+        AlertPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<AlertPayload>(rawPayload, PayloadOptions);
+        }
+        catch (JsonException ex)
+        {
+            JsonPreviewWindow = $"[{DateTime.Now:HH:mm:ss}] Error parsing cloud payload: {ex.Message}";
+            await PlayAnimationAsync(showShrek: false);
+            return;
+        }
+
+        if (payload is null)
+        {
+            JsonPreviewWindow = $"[{DateTime.Now:HH:mm:ss}] Received an empty payload.";
+            await PlayAnimationAsync(showShrek: false);
+            return;
+        }
+
+        MessageId = payload.MessageId;
+        ConversationId = $"Thread ID: {payload.ConversationId}";
+        TargetMailboxDisplay = $"🚨 ALERT SOURCE: {payload.TargetMailbox}";
+        JsonPreviewWindow = JsonSerializer.Serialize(payload.AttachedData, PreviewOptions);
+        StatusMessage = $"[{DateTime.Now:HH:mm:ss}] Alert received.";
+
+        await PlayAnimationAsync(showShrek: true);
+    }
+
+    private async Task OnSecurityAlertAsync(string warningMessage)
+    {
+        JsonPreviewWindow = $"[{DateTime.Now:HH:mm:ss}]{Environment.NewLine}SECURITY INTERCEPT:{Environment.NewLine}{warningMessage}";
+        await PlayAnimationAsync(showShrek: false);
+    }
+
+    /// <summary>
+    /// Shows Shrek (success) or Gandalf (failure) for a few seconds.
+    /// A new animation cancels any one already running so they never overlap or hide each other early.
+    /// </summary>
+    private async Task PlayAnimationAsync(bool showShrek)
+    {
+        _animationCts?.Cancel();
+        _animationCts?.Dispose();
+        var cts = _animationCts = new CancellationTokenSource();
+
+        IsShrekVisible = showShrek;
+        IsGandalfVisible = !showShrek;
+
+        try
+        {
+            await Task.Delay(AnimationDuration, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        IsShrekVisible = false;
+        IsGandalfVisible = false;
+    }
+
+    private void SetReplying(bool value)
+    {
+        _isReplying = value;
+        NotifyOfPropertyChange(nameof(CanReplyToThread));
     }
 }

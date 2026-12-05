@@ -1,15 +1,11 @@
 ﻿using System.Windows;
 
-namespace MailReader.MVVM.Views
+namespace MailReader.MVVM.Views;
+
+public partial class ShellView : Window
 {
-    /// <summary>
-    /// Interaction logic for ShellView.xaml
-    /// </summary>
-    public partial class ShellView : Window
+    public ShellView()
     {
-        public ShellView()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }
