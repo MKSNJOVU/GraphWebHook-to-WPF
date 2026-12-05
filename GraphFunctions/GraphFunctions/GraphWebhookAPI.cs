@@ -216,30 +216,6 @@ namespace WebhookProject
             }
         }
 
-        [Function("SendReply")]
-        public async Task<HttpResponseData> SendReply([HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req)
-        {
-            try
-            {
-                string requestBody = await new StreamReader(req.Body).ReadToEndAsync();
-                var data = JsonSerializer.Deserialize<JsonElement>(requestBody);
-                string messageId = data.GetProperty("messageId").GetString();
-
-                var requestBodyGraph = new Microsoft.Graph.Users.Item.Messages.Item.Reply.ReplyPostRequestBody
-                {
-                    Comment = "System Alert: Your payload was processed securely and Shrek is dancing!"
-                };
-
-                await _graphClient.Users[MAILBOX].Messages[messageId].Reply.PostAsync(requestBodyGraph);
-                return req.CreateResponse(HttpStatusCode.OK);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Reply failed: {ex.Message}");
-                return req.CreateResponse(HttpStatusCode.InternalServerError);
-            }
-        }
-
         // --- THE SHREDDER: Helper method to delete bad files ---
         private async Task StripMaliciousAttachmentAsync(string messageId, string attachmentId)
         {
