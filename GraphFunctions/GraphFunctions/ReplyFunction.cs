@@ -30,8 +30,9 @@ public class SendReplyFunction
         };
 
         // 3. Send the reply using App-Only permissions!
-        // IMPORTANT: Replace with the actual email address you are monitoring
-        string userEmail = "MatthewSegujja@MySchoolProjectFunctions.onmicrosoft.com";
+        // The monitored mailbox comes from the "Mailbox" app setting (local.settings.json / Azure config)
+        string userEmail = Environment.GetEnvironmentVariable("Mailbox")
+            ?? throw new InvalidOperationException("The 'Mailbox' app setting is not configured.");
 
         await _graphClient.Users[userEmail].Messages[messageId]
             .Reply
